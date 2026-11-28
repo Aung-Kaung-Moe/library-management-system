@@ -1,62 +1,81 @@
-"use client";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import { BookPlus, Loader2, Lock, XCircle } from "lucide-react";
+import { ApiError, apiFetch } from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 
-import { apiFetch } from "@/lib/api";
-import { clearSession, getToken } from "@/lib/auth";
-import { useEffect, useState } from "react";
+type Props = {
+  bookId: number;
+  available: number;
+  onBorrowed: () => void;
+};
 
-export function BorrowButton({ bookId, available }: { bookId: number; available: number }) {
+export function BorrowButton({ bookId, available, onBorrowed }: Props) {
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [token, setToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    setToken(getToken());
-  }, []);
+  const { token, logout } = useAuth();
+  const { notify } = useToast();
+  const navigate = useNavigate();
 
   const isOut = available <= 0;
 
-  async function borrow() {
+  async function handleBorrow() {
     if (!token) {
-      window.location.href = "/login?message=" + encodeURIComponent("Please log in to borrow books.");
+      navigate("/login?message=" + encodeURIComponent("Please log in to borrow books."));
       return;
     }
 
     setLoading(true);
-    setMessage("");
     try {
       await apiFetch(`/borrow/${bookId}`, { method: "POST" }, token);
-      setMessage("Borrowed successfully. Check your dashboard for due date details.");
-      setTimeout(() => window.location.reload(), 700);
+      notify("Book borrowed! Check your dashboard for the 7-day due date.", "success");
+      onBorrowed();
     } catch (e) {
-      const err = e as Error & { status?: number };
+      const err = e as ApiError;
       if (err.status === 401) {
-        clearSession();
-        window.location.href = "/login?message=" + encodeURIComponent("Please log in to borrow books.");
+        await logout();
+        navigate("/login?message=" + encodeURIComponent("Please log in to borrow books."));
         return;
       }
-      setMessage(err.message);
+      notify(err.message || "Unable to borrow this book.", "error");
     } finally {
       setLoading(false);
     }
   }
 
-  const label = isOut ? "Out of stock" : !token ? "Login to borrow" : loading ? "Borrowing..." : "Borrow this book";
-
   return (
-    <div>
-      <button
-        onClick={borrow}
-        disabled={isOut || loading}
-        style={{
-          background: isOut ? "#525a70" : "var(--accent)",
-          color: "#0d1024",
-          fontWeight: 700,
-          minWidth: 180,
-        }}
-      >
-        {label}
-      </button>
-      {message && <p style={{ marginTop: "0.7rem", color: "var(--muted)" }}>{message}</p>}
-    </div>
+    <motion.button
+      whileTap={{ scale: isOut || loading ? 1 : 0.97 }}
+      onClick={handleBorrow}
+      disabled={isOut || loading}
+      className={`inline-flex min-w-[210px] items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all ${
+        isOut
+          ? "cursor-not-allowed border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+          : "btn-primary"
+      }`}
+    >
+      {loading ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Borrowing...
+        </>
+      ) : isOut ? (
+        <>
+          <XCircle className="h-4 w-4" />
+          Currently Out of Stock
+        </>
+      ) : !token ? (
+        <>
+          <Lock className="h-4 w-4" />
+          Login to Borrow
+        </>
+      ) : (
+        <>
+          <BookPlus className="h-4 w-4" />
+          Borrow for 7 Days
+        </>
+      )}
+    </motion.button>
   );
 }

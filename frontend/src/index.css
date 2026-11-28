@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  .surface-card {
+    @apply rounded-2xl border border-paper-200 bg-white shadow-soft transition-colors duration-200
+           dark:border-charcoal-700 dark:bg-charcoal-900 dark:shadow-none;
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-paper-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400
+           transition-all duration-150 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15
+           dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-zinc-100 dark:placeholder:text-zinc-500
+           dark:focus:border-brand-400 dark:focus:ring-brand-400/20;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white
+           shadow-sm transition-all duration-150 hover:bg-brand-600 active:scale-[0.98]
+           disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-paper-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700
+           transition-all duration-150 hover:border-slate-300 hover:bg-paper-100 active:scale-[0.98]
+           disabled:cursor-not-allowed disabled:opacity-50
+           dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-zinc-200 dark:hover:bg-charcoal-700;
+  }
+}

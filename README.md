@@ -1,195 +1,55 @@
-# Aurelia Library - Library Management System (User View)
+# Aurelia Library — Library Management System
 
-A premium full-stack Library Management System focused on the **user view**.
-
-## Features
-
-- User registration with unique `memberId` (`LIB-YYYY-XXXXX`)
-- User login/logout with JWT authentication
-- Home page book listing with:
-  - debounced search (title, author, description)
-  - genre filter chips
-  - out-of-stock badges
-- Book details page with borrow action
-- Borrow flow with stock checks and duplicate active-borrow prevention
-- Dashboard with:
-  - user profile summary (name, email, member ID)
-  - active borrowed books list
-  - extend one week (member ID verification)
-  - return book flow with return summary modal
-- Overdue fine calculation: **1000 MMK/day**
+A full-stack Library Management System built with **Spring Boot 3 + MySQL** on the backend and **React + TypeScript + Tailwind CSS + Framer Motion** on the frontend.
 
 ## Tech Stack
 
-### Frontend
-- Next.js 14 (App Router)
-- React 18
-- TypeScript
+### Backend (`backend/`)
+- Java 21 + Spring Boot 3.4 (Maven)
+- Spring Web, Spring Data JPA, Spring Security, Bean Validation
+- JWT (`jjwt`) + BCrypt password hashing
+- MySQL 8+ (`mysql-connector-j`) with auto-created database (`aurelia_library`) & auto-seeded 12 books
 
-### Backend
-- Node.js + Express
-- Prisma ORM
-- JWT + bcrypt
-- express-validator
+### Frontend (`frontend/`)
+- React 18 + Vite + TypeScript
+- Tailwind CSS
+- Framer Motion (page transitions, staggered cards, sliding active pills, spring modals)
+- Lucide React icons + Toast notification system
 
-### Database
-- SQLite (development)
-- Prisma schema is structured for easy move to PostgreSQL later
+## Features
 
-## Project Structure
+- **Authentication:** User registration with auto-generated unique `memberId` (`LIB-YYYY-XXXXX`), login, logout, and JWT session handling.
+- **Book Catalog:** Debounced search (title, author, description), animated genre filter pills, live stock progress bar, and out-of-stock badges.
+- **Borrowing:** 7-day loan period, atomic stock decrement, duplicate active-borrow prevention.
+- **Dashboard:** Profile card with one-click Copy Member ID, live stats (Active Loans, Overdue Books, Estimated Fine), 7-day extension with Member ID verification, and custom return confirmation + summary modal.
+- **Overdue Fine:** Automatically calculated at **1,000 MMK/day**.
 
-```text
-library-management-system/
-  backend/
-    prisma/
-      schema.prisma
-      seed/seed.js
-      migrations/
-    src/
-      app.js
-      server.js
-      config/
-      controllers/
-      middlewares/
-      routes/
-      utils/
-      validation/
-  frontend/
-    src/
-      app/
-      components/
-        auth/
-        books/
-        dashboard/
-        ui/
-      lib/
-      types/
+## How to Run
+
+### 1) MySQL Setup
+Make sure your MySQL server is running on `localhost:3306`. The database `aurelia_library` is created automatically (`createDatabaseIfNotExist=true`), and 12 sample books are seeded automatically on first startup.
+
+Configure your MySQL credentials in `backend/src/main/resources/application.properties` or via environment variables:
+- `DB_URL` (default: `jdbc:mysql://localhost:3306/aurelia_library?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC`)
+- `DB_USERNAME` (default: `root`)
+- `DB_PASSWORD` (default: empty)
+
+### 2) Backend (`http://localhost:5000`)
+```powershell
+cd backend
+mvn spring-boot:run
+```
+Run backend tests (uses in-memory H2 in MySQL mode):
+```powershell
+cd backend
+mvn test
 ```
 
-## Setup
-
-## 1) Backend
-
+### 3) Frontend (`http://localhost:5173`)
 ```powershell
-cd "C:\Users\M S I\Desktop\library-management-system\backend"
+cd frontend
 npm install
-Copy-Item .env.example .env
-npx prisma generate
-npx prisma migrate dev --name init
-npm run seed
 npm run dev
 ```
 
-Backend runs at: `http://localhost:5000`
-
-## 2) Frontend
-
-Open a new terminal:
-
-```powershell
-cd "C:\Users\M S I\Desktop\library-management-system\frontend"
-npm install
-Copy-Item .env.local.example .env.local
-npm run dev
-```
-
-Frontend runs at: `http://localhost:3000`
-
-## Environment Variables
-
-### Backend (`backend/.env`)
-
-```env
-PORT=5000
-DATABASE_URL="file:./dev.db"
-JWT_SECRET="super-secret-change-me"
-JWT_EXPIRES_IN="7d"
-CLIENT_URL="http://localhost:3000"
-```
-
-### Frontend (`frontend/.env.local`)
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
-```
-
-## API Endpoints
-
-## Auth
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `POST /api/auth/logout` (protected)
-- `GET /api/auth/me` (protected)
-
-## Books
-- `GET /api/books`
-- `GET /api/books/:id`
-- `GET /api/books?search=&genre=`
-
-## Borrowing
-- `POST /api/borrow/:bookId` (protected)
-- `GET /api/my-borrowed-books` (protected)
-- `POST /api/borrow-records/:id/extend` (protected)
-- `POST /api/borrow-records/:id/return` (protected)
-
-(Compatibility routes also exist under `/api/borrow/*`.)
-
-## Validation and Error Handling
-
-Implemented server-side validation + proper status codes:
-
-- `400` invalid input/ID
-- `401` unauthenticated or expired token
-- `403` forbidden action (e.g. wrong member ID)
-- `404` not found / record not owned by user
-- `409` business-rule conflicts (duplicate active borrow, out-of-stock, etc.)
-- `422` request validation errors
-
-Frontend displays friendly messages from backend and redirects to login on protected-action auth failures.
-
-## Business Rules Implemented
-
-- Borrow requires login
-- Borrow only when `availableCopies > 0`
-- Borrow creates record with:
-  - `borrowDate = now`
-  - `dueDate = borrowDate + 7 days`
-  - `status = BORROWED`
-- Borrow decreases `availableCopies` by 1
-- Duplicate active borrow by same user/book is blocked
-- Extend requires:
-  - ownership
-  - active borrowed status
-  - correct member ID
-- Extend adds 7 days and increments `extendedCount`
-- Return requires ownership and active status
-- Return sets `returnDate`, `status = RETURNED`, increments `availableCopies`
-- Overdue fine:
-  - overdue days = days past due date
-  - `fineAmount = overdueDays * 1000 MMK`
-
-## Seed Data
-
-Seed includes **12 books** with realistic descriptions across genres:
-
-- Fiction
-- Mystery
-- Romance
-- Science
-- History
-- Technology
-- Biography
-- Fantasy
-- Education
-
-Some books are seeded with `availableCopies = 0` for out-of-stock testing.
-
-## Notes
-
-- Dashboard currently shows **active borrowed books only** (`BORROWED` status).
-- Returned books are removed from the active dashboard list after return.
-
-## Future Admin View
-
-The project is structured for extension with admin routes/pages later.
-`User.role` already supports `USER` and `ADMIN`.
+Open `http://localhost:5173` in your browser.
