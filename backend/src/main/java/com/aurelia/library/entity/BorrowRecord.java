@@ -25,8 +25,14 @@ public class BorrowRecord {
     @JoinColumn(name = "book_id", nullable = false)
     private Book book;
 
+    @Column(name = "pickup_code", unique = true, length = 32)
+    private String pickupCode;
+
     @Column(name = "borrow_date", nullable = false)
     private Instant borrowDate;
+
+    @Column(name = "pickup_date")
+    private Instant pickupDate;
 
     @Column(name = "due_date", nullable = false)
     private Instant dueDate;
@@ -35,7 +41,7 @@ public class BorrowRecord {
     private Instant returnDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "VARCHAR(20)")
     private BorrowStatus status = BorrowStatus.BORROWED;
 
     @Column(name = "extended_count", nullable = false)
@@ -77,8 +83,14 @@ public class BorrowRecord {
     public Book getBook() { return book; }
     public void setBook(Book book) { this.book = book; }
 
+    public String getPickupCode() { return pickupCode; }
+    public void setPickupCode(String pickupCode) { this.pickupCode = pickupCode; }
+
     public Instant getBorrowDate() { return borrowDate; }
     public void setBorrowDate(Instant borrowDate) { this.borrowDate = borrowDate; }
+
+    public Instant getPickupDate() { return pickupDate; }
+    public void setPickupDate(Instant pickupDate) { this.pickupDate = pickupDate; }
 
     public Instant getDueDate() { return dueDate; }
     public void setDueDate(Instant dueDate) { this.dueDate = dueDate; }

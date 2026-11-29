@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { CalendarClock, CalendarPlus, CheckCircle2, Clock, RotateCcw } from "lucide-react";
+import { CalendarClock, CalendarPlus, CheckCircle2, Clock, QrCode, RotateCcw, XCircle } from "lucide-react";
 import { BorrowRecord, ReturnSummary } from "../../types";
 import { ApiError, apiFetch } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
@@ -9,6 +9,7 @@ import { useToast } from "../../context/ToastContext";
 import { getGenreBadgeClass } from "../../lib/genreColors";
 import { ExtendModal } from "./ExtendModal";
 import { ReturnConfirmModal } from "./ReturnConfirmModal";
+import { PickupSlipModal } from "./PickupSlipModal";
 
 type Props = {
   record: BorrowRecord;
@@ -27,12 +28,29 @@ export function BorrowedBookCard({ record, index = 0, onDone, onReturnSummary }:
   const [loading, setLoading] = useState(false);
   const [extendOpen, setExtendOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [slipOpen, setSlipOpen] = useState(false);
 
+  const isReserved = record.status === "RESERVED";
   const isBorrowed = record.status === "BORROWED";
-  const isOverdue = record.overdueDaysLive > 0;
+  const isOverdue = isBorrowed && record.overdueDaysLive > 0;
   const daysRemaining = Math.ceil(
     (new Date(record.dueDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
   );
+
+  async function handleCancelReservation() {
+    if (!token) return;
+    if (!window.confirm(`Cancel reservation for "${record.book.title}"?`)) return;
+    setLoading(true);
+    try {
+      await apiFetch(`/borrow-records/${record.id}/cancel`, { method: "POST" }, token);
+      notify("Reservation cancelled.", "info");
+      onDone();
+    } catch (e) {
+      notify((e as Error).message || "Unable to cancel reservation.", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleExtend() {
     if (!token) {
@@ -133,55 +151,60 @@ export function BorrowedBookCard({ record, index = 0, onDone, onReturnSummary }:
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                isOverdue
+                isReserved
+                  ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                  : isOverdue
                   ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                   : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
               }`}
             >
               <Clock className="h-3 w-3" />
-              {isOverdue
+              {isReserved
+                ? "Ready for Pickup"
+                : isOverdue
                 ? `Overdue ${record.overdueDaysLive}d`
                 : `Due in ${Math.max(daysRemaining, 0)}d`}
             </span>
           </div>
 
           <Link to={`/books/${record.book.id}`}>
-            <h4 className="mt-2 truncate font-serif text-xl font-bold text-stone-900 transition hover:text-brand-600 dark:text-stone-100 dark:hover:text-brand-400">
+            <h4 className="mt-2 truncate text-lg font-bold text-slate-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">
               {record.book.title}
             </h4>
           </Link>
-          <p className="text-xs text-stone-500 dark:text-stone-400">by {record.book.author}</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">by {record.book.author}</p>
+          {record.pickupCode && (
+            <p className="mt-1 font-mono text-xs font-bold text-brand-600 dark:text-brand-400">
+              Code: {record.pickupCode}
+            </p>
+          )}
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-paper-200 bg-paper-50 p-3.5 text-xs dark:border-charcoal-700 dark:bg-charcoal-800">
         <div>
-          <span className="text-stone-500 dark:text-stone-400">Borrowed</span>
-          <p className="mt-0.5 font-semibold text-stone-900 dark:text-stone-100">
-            {new Date(record.borrowDate).toLocaleDateString()}
+          <span className="text-slate-500 dark:text-zinc-400">
+            {isReserved ? "Reserved On" : "Picked Up"}
+          </span>
+          <p className="mt-0.5 font-semibold text-slate-900 dark:text-zinc-100">
+            {new Date(record.pickupDate || record.borrowDate).toLocaleDateString()}
           </p>
         </div>
         <div>
-          <span className="inline-flex items-center gap-1 text-stone-500 dark:text-stone-400">
+          <span className="inline-flex items-center gap-1 text-slate-500 dark:text-zinc-400">
             <CalendarClock className="h-3.5 w-3.5 text-brand-500" />
-            Due Date
+            {isReserved ? "Pick Up By" : "Due Date"}
           </span>
-          <p className="mt-0.5 font-semibold text-stone-900 dark:text-stone-100">
+          <p className="mt-0.5 font-semibold text-slate-900 dark:text-zinc-100">
             {new Date(record.dueDate).toLocaleDateString()}
           </p>
         </div>
         <div>
-          <span className="text-stone-500 dark:text-stone-400">Overdue Days</span>
-          <p
-            className={`mt-0.5 font-semibold ${
-              isOverdue ? "text-rose-600 dark:text-rose-400" : "text-stone-900 dark:text-stone-100"
-            }`}
-          >
-            {record.overdueDaysLive} day(s)
-          </p>
+          <span className="text-slate-500 dark:text-zinc-400">Status</span>
+          <p className="mt-0.5 font-semibold text-slate-900 dark:text-zinc-100">{record.status}</p>
         </div>
         <div>
-          <span className="text-stone-500 dark:text-stone-400">Live Fine</span>
+          <span className="text-slate-500 dark:text-zinc-400">Live Fine</span>
           <p
             className={`mt-0.5 font-bold ${
               record.fineAmountLive > 0
@@ -194,8 +217,31 @@ export function BorrowedBookCard({ record, index = 0, onDone, onReturnSummary }:
         </div>
       </div>
 
-      {isBorrowed && (
+      {isReserved && (
         <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button onClick={() => setSlipOpen(true)} className="btn-primary px-3 py-2.5 text-xs">
+            <QrCode className="h-3.5 w-3.5" />
+            Show Pickup QR
+          </button>
+          <button
+            disabled={loading}
+            onClick={handleCancelReservation}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+            Cancel Booking
+          </button>
+        </div>
+      )}
+
+      {isBorrowed && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {record.pickupCode && (
+            <button onClick={() => setSlipOpen(true)} className="btn-secondary px-3 py-2 text-xs">
+              <QrCode className="h-3.5 w-3.5 text-brand-500" />
+              QR Slip
+            </button>
+          )}
           <button
             disabled={loading || record.extendedCount >= 1}
             onClick={() => {
@@ -203,9 +249,9 @@ export function BorrowedBookCard({ record, index = 0, onDone, onReturnSummary }:
               setExtendError("");
               setExtendOpen(true);
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               record.extendedCount >= 1
-                ? "cursor-not-allowed border border-paper-200 bg-paper-100 text-stone-400 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-stone-500"
+                ? "cursor-not-allowed border border-paper-200 bg-paper-100 text-slate-400 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-zinc-500"
                 : "btn-primary"
             }`}
           >
@@ -217,21 +263,22 @@ export function BorrowedBookCard({ record, index = 0, onDone, onReturnSummary }:
             ) : (
               <>
                 <CalendarPlus className="h-3.5 w-3.5" />
-                Extend 7 Days
+                Extend 7d
               </>
             )}
           </button>
-
           <button
             disabled={loading}
             onClick={() => setReturnOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 active:scale-[0.98] disabled:opacity-50 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 active:scale-[0.98] disabled:opacity-50 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Return Book
+            Return
           </button>
         </div>
       )}
+
+      <PickupSlipModal record={slipOpen ? record : null} onClose={() => setSlipOpen(false)} />
 
       <ExtendModal
         open={extendOpen}

@@ -55,6 +55,21 @@ public class AdminController {
         return ApiResponse.ok("Fine marked as paid.", adminService.markFinePaid(id));
     }
 
+    @GetMapping("/pickup/{code}")
+    public ApiResponse<AdminBorrowDto> lookupPickupCode(@PathVariable String code) {
+        return ApiResponse.ok(adminService.lookupByPickupCode(code));
+    }
+
+    @PostMapping("/borrows/{id}/confirm-pickup")
+    public ApiResponse<AdminBorrowDto> confirmPickup(@PathVariable Long id) {
+        return ApiResponse.ok("Book checked out to member.", adminService.confirmPickup(id));
+    }
+
+    @PostMapping("/borrows/{id}/confirm-return")
+    public ApiResponse<AdminBorrowDto> confirmReturn(@PathVariable Long id) {
+        return ApiResponse.ok("Book checked back in.", adminService.confirmReturn(id));
+    }
+
     @GetMapping("/members")
     public ApiResponse<List<AdminMemberDto>> getAllMembers() {
         return ApiResponse.ok(adminService.getAllMembers());

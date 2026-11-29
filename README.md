@@ -1,55 +1,51 @@
-# Aurelia Library — Library Management System
+# Aurelia Library
 
-A full-stack Library Management System built with **Spring Boot 3 + MySQL** on the backend and **React + TypeScript + Tailwind CSS + Framer Motion** on the frontend.
+A full-stack library management web app with online book reservation, QR pickup slips, and a librarian counter dashboard. This is a rebuilt and expanded implementation of my second-year university project, migrated to Spring Boot + MySQL on the backend and React + Tailwind CSS on the frontend.
 
-## Tech Stack
+## Stack
 
-### Backend (`backend/`)
-- Java 21 + Spring Boot 3.4 (Maven)
-- Spring Web, Spring Data JPA, Spring Security, Bean Validation
-- JWT (`jjwt`) + BCrypt password hashing
-- MySQL 8+ (`mysql-connector-j`) with auto-created database (`aurelia_library`) & auto-seeded 12 books
+- **Backend:** Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA, MySQL
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Framer Motion
 
-### Frontend (`frontend/`)
-- React 18 + Vite + TypeScript
-- Tailwind CSS
-- Framer Motion (page transitions, staggered cards, sliding active pills, spring modals)
-- Lucide React icons + Toast notification system
+## What You Can Do
 
-## Features
+### Reader
+- **Browse & Search:** Explore Myanmar novels, comics, short stories, philosophy, and translated titles with debounced search, category filters, and sorting (newest, highest rated, most borrowed, A-Z).
+- **Online Reservation & QR Pickup Slip:** Reserve an available book online to hold a copy for 48 hours and receive a pickup code (`AUR-XXXXXX`) with a scannable QR code and printable receipt.
+- **Manage Loans:** View reserved and borrowed books in your dashboard, cancel pending reservations, extend active loans by 7 days (verified with your `LIB-YYYY-XXXXX` Member ID), and return books with automatic overdue fine calculation (`1,000 MMK/day`).
+- **Reviews & Discovery:** Rate books (1-5 stars), leave or edit reviews, browse similar titles, and use the random book picker on the home page.
+- **UI Preferences:** Switch between Light/Dark mode and English/Myanmar interface labels.
 
-- **Authentication:** User registration with auto-generated unique `memberId` (`LIB-YYYY-XXXXX`), login, logout, and JWT session handling.
-- **Book Catalog:** Debounced search (title, author, description), animated genre filter pills, live stock progress bar, and out-of-stock badges.
-- **Borrowing:** 7-day loan period, atomic stock decrement, duplicate active-borrow prevention.
-- **Dashboard:** Profile card with one-click Copy Member ID, live stats (Active Loans, Overdue Books, Estimated Fine), 7-day extension with Member ID verification, and custom return confirmation + summary modal.
-- **Overdue Fine:** Automatically calculated at **1,000 MMK/day**.
+### Librarian (Admin)
+- **Counter Desk (QR):** Scan or enter a member's pickup code to hand over reserved books (`RESERVED -> BORROWED`, starting the 7-day loan) or check returned books back in.
+- **Catalog Management:** Add, edit, and remove books while preventing deletion of titles with active reservations or loans.
+- **Members & Fines:** Inspect all registered members, view each member's borrow history and unpaid fines, and mark fines as paid.
 
-## How to Run
+## Running Locally
 
-### 1) MySQL Setup
-Make sure your MySQL server is running on `localhost:3306`. The database `aurelia_library` is created automatically (`createDatabaseIfNotExist=true`), and 12 sample books are seeded automatically on first startup.
+### 1. Backend (`http://localhost:5000`)
+Start your local MySQL server on port `3306`. The database `aurelia_library`, 12 Myanmar books, and a default admin account are seeded automatically on startup.
 
-Configure your MySQL credentials in `backend/src/main/resources/application.properties` or via environment variables:
-- `DB_URL` (default: `jdbc:mysql://localhost:3306/aurelia_library?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC`)
-- `DB_USERNAME` (default: `root`)
-- `DB_PASSWORD` (default: empty)
-
-### 2) Backend (`http://localhost:5000`)
 ```powershell
 cd backend
+$env:DB_USERNAME="root"
+$env:DB_PASSWORD="your_mysql_password"
 mvn spring-boot:run
 ```
-Run backend tests (uses in-memory H2 in MySQL mode):
+
+Run tests (uses in-memory H2):
 ```powershell
 cd backend
 mvn test
 ```
 
-### 3) Frontend (`http://localhost:5173`)
+### 2. Frontend (`http://localhost:5173`)
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+### Default Admin Account
+- **Email:** `admin@aurelia.lib`
+- **Password:** `admin1234`

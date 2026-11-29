@@ -22,10 +22,12 @@ export type User = {
 
 export type BorrowRecord = {
   id: number;
+  pickupCode?: string | null;
   borrowDate: string;
+  pickupDate?: string | null;
   dueDate: string;
   returnDate: string | null;
-  status: "BORROWED" | "RETURNED";
+  status: "RESERVED" | "BORROWED" | "RETURNED" | "CANCELLED";
   extendedCount: number;
   overdueDays: number;
   fineAmount: number;
@@ -67,6 +69,7 @@ export type AdminStats = {
 
 export type AdminBorrow = {
   id: number;
+  pickupCode?: string | null;
   userId: number;
   userName: string;
   userEmail: string;
@@ -75,9 +78,10 @@ export type AdminBorrow = {
   bookTitle: string;
   bookAuthor: string;
   borrowDate: string;
+  pickupDate?: string | null;
   dueDate: string;
   returnDate: string | null;
-  status: "BORROWED" | "RETURNED";
+  status: "RESERVED" | "BORROWED" | "RETURNED" | "CANCELLED";
   extendedCount: number;
   overdueDaysLive: number;
   fineAmountLive: number;

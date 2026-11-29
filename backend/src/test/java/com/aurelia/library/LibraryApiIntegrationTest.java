@@ -78,21 +78,43 @@ class LibraryApiIntegrationTest {
         String memberId = regJson.path("data").path("user").path("memberId").asText();
         assertThat(memberId).startsWith("LIB-");
 
-        // 4. Borrow book
+        // 4. Reserve book online -> RESERVED with pickupCode
         MvcResult borrowRes = mockMvc.perform(post("/api/borrow/" + availableBookId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.status").value("BORROWED"))
+                .andExpect(jsonPath("$.data.status").value("RESERVED"))
+                .andExpect(jsonPath("$.data.pickupCode").isNotEmpty())
                 .andReturn();
 
-        long borrowId = objectMapper.readTree(borrowRes.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
+        JsonNode borrowData = objectMapper.readTree(borrowRes.getResponse().getContentAsString()).path("data");
+        long borrowId = borrowData.path("id").asLong();
+        String pickupCode = borrowData.path("pickupCode").asText();
+        assertThat(pickupCode).startsWith("AUR-");
 
-        // 5. Duplicate borrow blocked (409)
+        // 5. Duplicate reservation blocked (409)
         mockMvc.perform(post("/api/borrow/" + availableBookId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isConflict());
+
+        // 5b. Admin logs in, looks up QR pickupCode, and confirms handover -> BORROWED
+        MvcResult adminLoginEarly = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@aurelia.lib\",\"password\":\"admin1234\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String earlyAdminToken = objectMapper.readTree(adminLoginEarly.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        mockMvc.perform(get("/api/admin/pickup/" + pickupCode)
+                        .header("Authorization", "Bearer " + earlyAdminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pickupCode").value(pickupCode));
+
+        mockMvc.perform(post("/api/admin/borrows/" + borrowId + "/confirm-pickup")
+                        .header("Authorization", "Bearer " + earlyAdminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("BORROWED"));
 
         // 6. Extend with wrong memberId -> 403
         mockMvc.perform(post("/api/borrow-records/" + borrowId + "/extend")

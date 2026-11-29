@@ -7,6 +7,7 @@ import java.time.Instant;
 
 public record AdminBorrowDto(
         Long id,
+        String pickupCode,
         Long userId,
         String userName,
         String userEmail,
@@ -15,6 +16,7 @@ public record AdminBorrowDto(
         String bookTitle,
         String bookAuthor,
         Instant borrowDate,
+        Instant pickupDate,
         Instant dueDate,
         Instant returnDate,
         BorrowStatus status,
@@ -26,6 +28,7 @@ public record AdminBorrowDto(
     public static AdminBorrowDto from(BorrowRecord r, int overdueDaysLive, int fineAmountLive) {
         return new AdminBorrowDto(
                 r.getId(),
+                r.getPickupCode(),
                 r.getUser().getId(),
                 r.getUser().getName(),
                 r.getUser().getEmail(),
@@ -34,6 +37,7 @@ public record AdminBorrowDto(
                 r.getBook().getTitle(),
                 r.getBook().getAuthor(),
                 r.getBorrowDate(),
+                r.getPickupDate(),
                 r.getDueDate(),
                 r.getReturnDate(),
                 r.getStatus(),

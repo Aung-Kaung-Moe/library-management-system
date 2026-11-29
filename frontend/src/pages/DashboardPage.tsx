@@ -38,7 +38,9 @@ export function DashboardPage() {
     setLoading(true);
     try {
       const res = await apiFetch("/my-borrowed-books", {}, token);
-      const active = (res.data || []).filter((r: BorrowRecord) => r.status === "BORROWED");
+      const active = (res.data || []).filter(
+        (r: BorrowRecord) => r.status === "RESERVED" || r.status === "BORROWED"
+      );
       setRecords(active);
     } catch (e) {
       const err = e as ApiError;

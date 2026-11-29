@@ -58,4 +58,13 @@ public class BorrowController {
         BorrowRecordDto data = borrowService.returnBook(principal.id(), id);
         return ApiResponse.ok("Book returned successfully.", data);
     }
+
+    @PostMapping({"/borrow-records/{id}/cancel", "/borrow/{id}/cancel"})
+    public ApiResponse<BorrowRecordDto> cancelReservation(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        BorrowRecordDto data = borrowService.cancelReservation(principal.id(), id);
+        return ApiResponse.ok("Reservation cancelled.", data);
+    }
 }

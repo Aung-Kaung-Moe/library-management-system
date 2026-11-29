@@ -19,12 +19,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
 public class AdminService {
 
     private static final long DAY_MILLIS = 86_400_000L;
+    private static final int LOAN_DAYS = 7;
     private static final int FINE_PER_DAY = 1000;
 
     private final BookRepository bookRepository;
@@ -132,8 +134,8 @@ public class AdminService {
         if (!bookRepository.existsById(id)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Book not found");
         }
-        if (borrowRecordRepository.existsByBookIdAndStatus(id, BorrowStatus.BORROWED)) {
-            throw new ApiException(HttpStatus.CONFLICT, "Cannot delete a book with active borrows");
+        if (borrowRecordRepository.existsByBookIdAndStatusIn(id, List.of(BorrowStatus.RESERVED, BorrowStatus.BORROWED))) {
+            throw new ApiException(HttpStatus.CONFLICT, "Cannot delete a book with active reservations or borrows");
         }
         reviewRepository.deleteByBookId(id);
         borrowRecordRepository.deleteByBookId(id);
@@ -179,6 +181,65 @@ public class AdminService {
         }
         BorrowRecord saved = borrowRecordRepository.save(record);
         return AdminBorrowDto.from(saved, od, fine);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminBorrowDto lookupByPickupCode(String code) {
+        if (code == null || code.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Pickup code is required");
+        }
+        String normalized = code.trim();
+        BorrowRecord record = borrowRecordRepository.findByPickupCodeWithUserAndBook(normalized)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No reservation or loan found for code: " + normalized));
+
+        Instant now = Instant.now();
+        int od = record.getStatus() == BorrowStatus.BORROWED
+                ? calculateOverdueDays(record.getDueDate(), now)
+                : record.getOverdueDays();
+        int fine = record.getStatus() == BorrowStatus.BORROWED
+                ? od * FINE_PER_DAY
+                : record.getFineAmount();
+        return AdminBorrowDto.from(record, od, fine);
+    }
+
+    @Transactional
+    public AdminBorrowDto confirmPickup(Long borrowId) {
+        BorrowRecord record = borrowRecordRepository.findByIdWithUserAndBook(borrowId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Reservation not found"));
+
+        if (record.getStatus() != BorrowStatus.RESERVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED bookings can be checked out");
+        }
+
+        Instant now = Instant.now();
+        record.setStatus(BorrowStatus.BORROWED);
+        record.setPickupDate(now);
+        record.setDueDate(now.plus(LOAN_DAYS, ChronoUnit.DAYS));
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        return AdminBorrowDto.from(saved, 0, 0);
+    }
+
+    @Transactional
+    public AdminBorrowDto confirmReturn(Long borrowId) {
+        BorrowRecord record = borrowRecordRepository.findByIdWithUserAndBook(borrowId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Borrow record not found"));
+
+        if (record.getStatus() != BorrowStatus.BORROWED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only BORROWED books can be checked back in");
+        }
+
+        Instant returnDate = Instant.now();
+        int days = calculateOverdueDays(record.getDueDate(), returnDate);
+        int fine = days * FINE_PER_DAY;
+
+        bookRepository.incrementAvailableCopies(record.getBook().getId());
+
+        record.setStatus(BorrowStatus.RETURNED);
+        record.setReturnDate(returnDate);
+        record.setOverdueDays(days);
+        record.setFineAmount(fine);
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        return AdminBorrowDto.from(saved, days, fine);
     }
 
     @Transactional(readOnly = true)

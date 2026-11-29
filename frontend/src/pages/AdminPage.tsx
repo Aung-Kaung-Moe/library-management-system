@@ -9,7 +9,10 @@ import {
   ChevronRight,
   Pencil,
   Plus,
+  QrCode,
   ReceiptText,
+  RotateCcw,
+  Search,
   Shield,
   Trash2,
   Users,
@@ -23,8 +26,8 @@ import { PageShell } from "../components/ui/PageShell";
 import { BookFormModal, BookFormValues } from "../components/admin/BookFormModal";
 import { MemberDetailModal } from "../components/admin/MemberDetailModal";
 
-type Tab = "books" | "borrows" | "members";
-type BorrowFilter = "ALL" | "BORROWED" | "OVERDUE" | "RETURNED";
+type Tab = "counter" | "books" | "borrows" | "members";
+type BorrowFilter = "ALL" | "RESERVED" | "BORROWED" | "OVERDUE" | "RETURNED";
 
 export function AdminPage() {
   const { user, token, logout } = useAuth();
@@ -46,6 +49,11 @@ export function AdminPage() {
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [memberDetailLoading, setMemberDetailLoading] = useState(false);
   const [selectedMemberDetail, setSelectedMemberDetail] = useState<AdminMemberDetail | null>(null);
+
+  const [scanCode, setScanCode] = useState("");
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scannedRecord, setScannedRecord] = useState<AdminBorrow | null>(null);
+  const [scanError, setScanError] = useState("");
 
   const loadAll = useCallback(async () => {
     if (!token) {
@@ -153,12 +161,59 @@ export function AdminPage() {
       if (selectedMemberDetail) {
         await openMemberDetail(selectedMemberDetail.member.id);
       }
+      if (scannedRecord && scannedRecord.id === borrowId) {
+        await lookupCode(scannedRecord.pickupCode || "");
+      }
     } catch (e) {
       notify((e as Error).message || "Unable to mark fine as paid.", "error");
     }
   }
 
+  async function lookupCode(codeToLookup: string) {
+    if (!token || !codeToLookup.trim()) return;
+    setScanLoading(true);
+    setScanError("");
+    try {
+      const res = await apiFetch(
+        `/admin/pickup/${encodeURIComponent(codeToLookup.trim())}`,
+        {},
+        token
+      );
+      setScannedRecord(res.data);
+    } catch (e) {
+      setScannedRecord(null);
+      setScanError((e as Error).message || "Booking code not found.");
+    } finally {
+      setScanLoading(false);
+    }
+  }
+
+  async function handleConfirmPickup(borrowId: number) {
+    if (!token) return;
+    try {
+      const res = await apiFetch(`/admin/borrows/${borrowId}/confirm-pickup`, { method: "POST" }, token);
+      notify("Book handed over! 7-day loan started.", "success");
+      setScannedRecord(res.data);
+      await loadAll();
+    } catch (e) {
+      notify((e as Error).message || "Unable to confirm pickup.", "error");
+    }
+  }
+
+  async function handleConfirmReturn(borrowId: number) {
+    if (!token) return;
+    try {
+      const res = await apiFetch(`/admin/borrows/${borrowId}/confirm-return`, { method: "POST" }, token);
+      notify("Book checked back in!", "success");
+      setScannedRecord(res.data);
+      await loadAll();
+    } catch (e) {
+      notify((e as Error).message || "Unable to confirm return.", "error");
+    }
+  }
+
   const filteredBorrows = borrows.filter((b) => {
+    if (borrowFilter === "RESERVED") return b.status === "RESERVED";
     if (borrowFilter === "BORROWED") return b.status === "BORROWED";
     if (borrowFilter === "RETURNED") return b.status === "RETURNED";
     if (borrowFilter === "OVERDUE") return b.status === "BORROWED" && b.overdueDaysLive > 0;
@@ -257,6 +312,7 @@ export function AdminPage() {
       <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-paper-200 pb-3 dark:border-charcoal-800">
         {(
           [
+            { id: "counter" as Tab, label: "Counter Desk (QR)" },
             { id: "books" as Tab, label: `Manage Books (${books.length})` },
             { id: "members" as Tab, label: `Members (${members.length})` },
             { id: "borrows" as Tab, label: `Borrows & Fines (${borrows.length})` },
@@ -288,6 +344,120 @@ export function AdminPage() {
 
       {loading ? (
         <div className="surface-card h-64 animate-pulse" />
+      ) : tab === "counter" ? (
+        <div className="surface-card p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+              <QrCode className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-zinc-100">
+                Library Counter — QR / Pickup Code Desk
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Scan a member&apos;s QR code with a USB scanner or type their pickup code (e.g. AUR-123456) to hand over or check in a book.
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              lookupCode(scanCode);
+            }}
+            className="mt-5 flex flex-col gap-3 sm:flex-row"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={scanCode}
+                onChange={(e) => setScanCode(e.target.value)}
+                placeholder="Scan QR or enter pickup code (e.g. AUR-482913)..."
+                autoFocus
+                className="field-input pl-11 font-mono"
+              />
+            </div>
+            <button type="submit" disabled={scanLoading || !scanCode.trim()} className="btn-primary px-6">
+              {scanLoading ? "Searching..." : "Lookup Code"}
+            </button>
+          </form>
+
+          {scanError && (
+            <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+              {scanError}
+            </p>
+          )}
+
+          {scannedRecord && (
+            <div className="mt-6 rounded-2xl border border-paper-200 bg-paper-50 p-5 dark:border-charcoal-700 dark:bg-charcoal-800">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-extrabold text-brand-600 dark:text-brand-400">
+                      {scannedRecord.pickupCode}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        scannedRecord.status === "RESERVED"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                          : scannedRecord.status === "BORROWED"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                          : "bg-slate-200 text-slate-700 dark:bg-charcoal-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      {scannedRecord.status}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 text-xl font-bold text-slate-900 dark:text-zinc-100">
+                    {scannedRecord.bookTitle}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    by {scannedRecord.bookAuthor}
+                  </p>
+                  <p className="mt-2 text-sm text-slate-700 dark:text-zinc-300">
+                    Member: <strong>{scannedRecord.userName}</strong>{" "}
+                    <span className="font-mono text-xs text-slate-500">({scannedRecord.memberId})</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                    Due / Hold Date: {new Date(scannedRecord.dueDate).toLocaleDateString()} &middot; Live Fine:{" "}
+                    <strong className={scannedRecord.fineAmountLive > 0 ? "text-rose-600" : "text-forest-600"}>
+                      {scannedRecord.fineAmountLive.toLocaleString()} MMK
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {scannedRecord.status === "RESERVED" && (
+                    <button
+                      onClick={() => handleConfirmPickup(scannedRecord.id)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-forest-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-forest-500"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Confirm Handover (Check Out)
+                    </button>
+                  )}
+                  {scannedRecord.status === "BORROWED" && (
+                    <button
+                      onClick={() => handleConfirmReturn(scannedRecord.id)}
+                      className="btn-primary"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      Confirm Return (Check In)
+                    </button>
+                  )}
+                  {scannedRecord.fineAmountLive > 0 && !scannedRecord.finePaid && (
+                    <button
+                      onClick={() => handleMarkPaid(scannedRecord.id)}
+                      className="btn-secondary text-xs"
+                    >
+                      Mark Fine Paid
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       ) : tab === "books" ? (
         <div className="surface-card overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -439,7 +609,7 @@ export function AdminPage() {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            {(["ALL", "BORROWED", "OVERDUE", "RETURNED"] as BorrowFilter[]).map((f) => (
+            {(["ALL", "RESERVED", "BORROWED", "OVERDUE", "RETURNED"] as BorrowFilter[]).map((f) => (
               <button
                 key={f}
                 onClick={() => setBorrowFilter(f)}
@@ -531,23 +701,38 @@ export function AdminPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {row.fineAmountLive > 0 ? (
-                          row.finePaid ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest-600 dark:text-forest-400">
-                              <CheckCircle2 className="h-4 w-4" />
-                              Paid
-                            </span>
-                          ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          {row.status === "RESERVED" && (
                             <button
-                              onClick={() => handleMarkPaid(row.id)}
-                              className="btn-primary px-3 py-1.5 text-xs"
+                              onClick={() => handleConfirmPickup(row.id)}
+                              className="rounded-lg bg-forest-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-forest-500"
                             >
-                              Mark Paid
+                              Check Out
                             </button>
-                          )
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
+                          )}
+                          {row.status === "BORROWED" && (
+                            <button
+                              onClick={() => handleConfirmReturn(row.id)}
+                              className="btn-secondary px-2.5 py-1.5 text-xs"
+                            >
+                              Check In
+                            </button>
+                          )}
+                          {row.fineAmountLive > 0 &&
+                            (row.finePaid ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest-600 dark:text-forest-400">
+                                <CheckCircle2 className="h-4 w-4" />
+                                Paid
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => handleMarkPaid(row.id)}
+                                className="btn-primary px-2.5 py-1.5 text-xs"
+                              >
+                                Mark Paid
+                              </button>
+                            ))}
+                        </div>
                       </td>
                     </tr>
                   ))}

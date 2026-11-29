@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,7 @@ public class DataSeeder implements CommandLineRunner {
     private final BorrowRecordRepository borrowRecordRepository;
     private final ReviewRepository reviewRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JdbcTemplate jdbcTemplate;
     private final boolean seedEnabled;
 
     public DataSeeder(
@@ -54,6 +56,7 @@ public class DataSeeder implements CommandLineRunner {
             BorrowRecordRepository borrowRecordRepository,
             ReviewRepository reviewRepository,
             PasswordEncoder passwordEncoder,
+            JdbcTemplate jdbcTemplate,
             @Value("${app.seed.enabled:true}") boolean seedEnabled
     ) {
         this.bookRepository = bookRepository;
@@ -61,12 +64,15 @@ public class DataSeeder implements CommandLineRunner {
         this.borrowRecordRepository = borrowRecordRepository;
         this.reviewRepository = reviewRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jdbcTemplate = jdbcTemplate;
         this.seedEnabled = seedEnabled;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
+        ensureStatusColumnSupportsAllStatuses();
+
         if (!seedEnabled) {
             return;
         }
@@ -208,6 +214,15 @@ public class DataSeeder implements CommandLineRunner {
         }
         if (updated > 0) {
             log.info("Updated {} book cover paths to illustrated PNG covers.", updated);
+        }
+    }
+
+    private void ensureStatusColumnSupportsAllStatuses() {
+        try {
+            jdbcTemplate.execute("ALTER TABLE borrow_records MODIFY COLUMN status VARCHAR(20) NOT NULL");
+            log.info("Ensured borrow_records.status column is VARCHAR(20).");
+        } catch (Exception ignored) {
+            // H2 or already compatible schema
         }
     }
 

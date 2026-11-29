@@ -15,8 +15,17 @@ public interface BorrowRecordRepository extends JpaRepository<BorrowRecord, Long
 
     boolean existsByUserIdAndBookIdAndStatus(Long userId, Long bookId, BorrowStatus status);
 
+    boolean existsByUserIdAndBookIdAndStatusIn(Long userId, Long bookId, List<BorrowStatus> statuses);
+
     @Query("SELECT br FROM BorrowRecord br JOIN FETCH br.user JOIN FETCH br.book WHERE br.id = :id")
     Optional<BorrowRecord> findByIdWithUserAndBook(@Param("id") Long id);
+
+    @Query("SELECT br FROM BorrowRecord br JOIN FETCH br.user JOIN FETCH br.book WHERE UPPER(br.pickupCode) = UPPER(:pickupCode)")
+    Optional<BorrowRecord> findByPickupCodeWithUserAndBook(@Param("pickupCode") String pickupCode);
+
+    boolean existsByPickupCode(String pickupCode);
+
+    boolean existsByBookIdAndStatusIn(Long bookId, List<BorrowStatus> statuses);
 
     @Query("SELECT br FROM BorrowRecord br JOIN FETCH br.user JOIN FETCH br.book ORDER BY br.borrowDate DESC")
     List<BorrowRecord> findAllWithUserAndBookOrderByBorrowDateDesc();

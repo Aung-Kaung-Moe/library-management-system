@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -20,7 +21,9 @@ import java.util.List;
 @Service
 public class BorrowService {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final long DAY_MILLIS = 86_400_000L;
+    private static final int PICKUP_WINDOW_DAYS = 2;
     private static final int LOAN_DAYS = 7;
     private static final int FINE_PER_DAY = 1000;
 
@@ -48,8 +51,9 @@ public class BorrowService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Book not found");
         }
 
-        if (borrowRecordRepository.existsByUserIdAndBookIdAndStatus(userId, bookId, BorrowStatus.BORROWED)) {
-            throw new ApiException(HttpStatus.CONFLICT, "You already borrowed this book");
+        if (borrowRecordRepository.existsByUserIdAndBookIdAndStatusIn(
+                userId, bookId, List.of(BorrowStatus.RESERVED, BorrowStatus.BORROWED))) {
+            throw new ApiException(HttpStatus.CONFLICT, "You already reserved or borrowed this book");
         }
 
         int updated = bookRepository.decrementAvailableCopies(bookId);
@@ -65,15 +69,39 @@ public class BorrowService {
         BorrowRecord record = new BorrowRecord();
         record.setUser(user);
         record.setBook(book);
+        record.setPickupCode(generateUniquePickupCode());
         record.setBorrowDate(now);
-        record.setDueDate(now.plus(LOAN_DAYS, ChronoUnit.DAYS));
-        record.setStatus(BorrowStatus.BORROWED);
+        record.setDueDate(now.plus(PICKUP_WINDOW_DAYS, ChronoUnit.DAYS));
+        record.setStatus(BorrowStatus.RESERVED);
         record.setExtendedCount(0);
         record.setOverdueDays(0);
         record.setFineAmount(0);
 
         BorrowRecord saved = borrowRecordRepository.save(record);
         return toDto(saved, now);
+    }
+
+    @Transactional
+    public BorrowRecordDto cancelReservation(Long userId, Long borrowId) {
+        if (borrowId == null || borrowId <= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid booking ID");
+        }
+
+        BorrowRecord record = borrowRecordRepository.findByIdWithUserAndBook(borrowId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking record not found"));
+
+        if (!record.getUser().getId().equals(userId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Booking record not found");
+        }
+
+        if (record.getStatus() != BorrowStatus.RESERVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only pending reservations can be cancelled");
+        }
+
+        bookRepository.incrementAvailableCopies(record.getBook().getId());
+        record.setStatus(BorrowStatus.CANCELLED);
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        return toDto(saved, Instant.now());
     }
 
     @Transactional
@@ -89,8 +117,12 @@ public class BorrowService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Borrow record not found");
         }
 
-        if (record.getStatus() == BorrowStatus.RETURNED) {
-            throw new ApiException(HttpStatus.CONFLICT, "Cannot extend a returned book");
+        if (record.getStatus() == BorrowStatus.RESERVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Pick up the book at the library before extending");
+        }
+
+        if (record.getStatus() != BorrowStatus.BORROWED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Cannot extend a returned or cancelled book");
         }
 
         if (record.getExtendedCount() >= 1) {
@@ -121,7 +153,11 @@ public class BorrowService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Borrow record not found");
         }
 
-        if (record.getStatus() == BorrowStatus.RETURNED) {
+        if (record.getStatus() == BorrowStatus.RESERVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "This reservation has not been picked up yet. Cancel it instead.");
+        }
+
+        if (record.getStatus() != BorrowStatus.BORROWED) {
             throw new ApiException(HttpStatus.CONFLICT, "Book already returned");
         }
 
@@ -149,6 +185,17 @@ public class BorrowService {
         return borrowRecordRepository.findByUserIdOrderByBorrowDateDesc(userId).stream()
                 .map(r -> toDto(r, now))
                 .toList();
+    }
+
+    private String generateUniquePickupCode() {
+        for (int i = 0; i < 10; i++) {
+            int num = 100000 + RANDOM.nextInt(900000);
+            String candidate = "AUR-" + num;
+            if (!borrowRecordRepository.existsByPickupCode(candidate)) {
+                return candidate;
+            }
+        }
+        return "AUR-" + System.currentTimeMillis() % 1000000;
     }
 
     private BorrowRecordDto toDto(BorrowRecord record, Instant now) {
